@@ -1,0 +1,6 @@
+{
+  "name": "DhakaThread ERP — Garments Manufacturing",
+  "description": "Complete database-driven Garments Manufacturing ERP for Bangladesh export factories covering orders, production, inventory, costing, CAD fabric booking, HR/payroll, quality, shipments, and double-entry accounting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

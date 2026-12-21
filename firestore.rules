@@ -1,0 +1,584 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'dihanmdzunnurain@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasUserProfile() {
+      return isVerified() && exists(userDocPath());
+    }
+
+    function userRole() {
+      return hasUserProfile() ? get(userDocPath()).data.role : '';
+    }
+
+    function userFactoryId() {
+      return hasUserProfile() ? get(userDocPath()).data.factoryId : '';
+    }
+
+    function isSameFactory(fId) {
+      return isAdmin() || (hasUserProfile() && fId == userFactoryId());
+    }
+
+    function isHROrAdmin() {
+      return isAdmin() || userRole() in ['Super Admin', 'Factory Owner', 'General Manager', 'HR Manager'];
+    }
+
+    function isAccountsOrAdmin() {
+      return isAdmin() || userRole() in ['Super Admin', 'Factory Owner', 'General Manager', 'Accounts Manager'];
+    }
+
+    function isProductionManagerOrAbove() {
+      return isAdmin() || userRole() in [
+        'Super Admin', 'Factory Owner', 'General Manager',
+        'Production Manager', 'Cutting Manager', 'Sewing Manager', 'Data Entry Operator'
+      ];
+    }
+
+    function isStoreOrAbove() {
+      return isAdmin() || userRole() in ['Super Admin', 'Factory Owner', 'General Manager', 'Store Manager', 'Merchandiser'];
+    }
+
+    function isValidBaseRecord(data) {
+      return data.factoryId is string && isValidId(data.factoryId) &&
+             data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidBuyer(data) {
+      return isValidBaseRecord(data) &&
+             data.keys().hasAll(['id', 'factoryId', 'companyName', 'contactPerson', 'country', 'createdBy', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['id', 'factoryId', 'companyName', 'contactPerson', 'email', 'phone', 'country', 'paymentTerms', 'currency', 'outstandingBalance', 'createdBy', 'createdAt', 'updatedAt']) &&
+             isValidStr(data.companyName, 160) &&
+             isValidStr(data.contactPerson, 120) &&
+             isValidStr(data.country, 80) &&
+             (!('email' in data) || isValidStr(data.email, 200)) &&
+             (!('phone' in data) || isValidStr(data.phone, 50)) &&
+             (!('paymentTerms' in data) || isValidStr(data.paymentTerms, 120)) &&
+             (!('currency' in data) || data.currency in ['BDT', 'USD', 'EUR', 'GBP']) &&
+             (!('outstandingBalance' in data) || data.outstandingBalance is number);
+    }
+
+    function isValidOrder(data) {
+      return isValidBaseRecord(data) &&
+             data.keys().hasAll(['id', 'factoryId', 'orderCode', 'buyerId', 'poNumber', 'styleNumber', 'category', 'quantity', 'unitPrice', 'currency', 'totalValue', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['id', 'factoryId', 'orderCode', 'buyerId', 'buyerName', 'poNumber', 'styleNumber', 'category', 'quantity', 'unitPrice', 'currency', 'totalValue', 'orderDate', 'shipmentDate', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+             isValidStr(data.orderCode, 60) &&
+             isValidStr(data.buyerId, 128) &&
+             isValidStr(data.poNumber, 80) &&
+             isValidStr(data.styleNumber, 80) &&
+             isValidStr(data.category, 80) &&
+             data.quantity is number && data.quantity > 0 &&
+             data.unitPrice is number && data.unitPrice >= 0 &&
+             data.totalValue is number && data.totalValue >= 0 &&
+             data.currency in ['BDT', 'USD', 'EUR', 'GBP'] &&
+             data.status in ['Inquiry', 'Sampling', 'Costing', 'Approved', 'Confirmed', 'Material Booking', 'Cutting', 'Sewing', 'Washing', 'Finishing', 'Packing', 'Inspection', 'Shipped', 'Completed', 'Cancelled'];
+    }
+
+    function isValidInventoryItem(data) {
+      return isValidBaseRecord(data) &&
+             data.keys().hasAll(['id', 'factoryId', 'itemType', 'category', 'name', 'unit', 'availableQty', 'createdBy', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['id', 'factoryId', 'itemType', 'category', 'name', 'unit', 'unitPrice', 'availableQty', 'reservedQty', 'reorderLevel', 'createdBy', 'createdAt', 'updatedAt']) &&
+             data.itemType in ['Fabric', 'Accessories'] &&
+             isValidStr(data.category, 80) &&
+             isValidStr(data.name, 160) &&
+             isValidStr(data.unit, 30) &&
+             data.availableQty is number && data.availableQty >= 0 &&
+             (!('reservedQty' in data) || (data.reservedQty is number && data.reservedQty >= 0)) &&
+             (!('unitPrice' in data) || (data.unitPrice is number && data.unitPrice >= 0)) &&
+             (!('reorderLevel' in data) || (data.reorderLevel is number && data.reorderLevel >= 0));
+    }
+
+    function isValidJournalEntry(data) {
+      return isValidBaseRecord(data) &&
+             data.keys().hasAll(['id', 'factoryId', 'voucherNo', 'date', 'totalDebit', 'totalCredit', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['id', 'factoryId', 'voucherNo', 'date', 'totalDebit', 'totalCredit', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+             isValidStr(data.voucherNo, 60) &&
+             isValidStr(data.date, 30) &&
+             data.totalDebit is number && data.totalDebit > 0 &&
+             data.totalCredit is number && data.totalCredit == data.totalDebit &&
+             data.status in ['Draft', 'Posted', 'Reversed'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'factoryId', 'status', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'factoryId', 'status', 'createdAt', 'updatedAt']) &&
+             isValidStr(data.uid, 128) &&
+             isValidStr(data.displayName, 120) &&
+             isValidStr(data.email, 200) &&
+             isValidStr(data.role, 60) &&
+             isValidStr(data.factoryId, 128) &&
+             data.status in ['active', 'inactive'];
+    }
+
+    function isValidProductionEntry(data) {
+      return isValidBaseRecord(data) &&
+             data.keys().hasAll(['id', 'factoryId', 'orderId', 'department', 'lineName', 'date', 'actualQty', 'goodQty', 'createdBy', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['id', 'factoryId', 'orderId', 'department', 'lineName', 'shift', 'date', 'targetQty', 'actualQty', 'rejectQty', 'alterQty', 'reworkQty', 'goodQty', 'createdBy', 'createdAt', 'updatedAt']) &&
+             isValidId(data.orderId) &&
+             data.department in ['Cutting', 'Sewing', 'Washing', 'Finishing', 'Packing', 'Quality'] &&
+             isValidStr(data.lineName, 60) &&
+             isValidStr(data.date, 30) &&
+             data.actualQty is number && data.actualQty >= 0 &&
+             data.goodQty is number && data.goodQty >= 0 && data.goodQty <= data.actualQty;
+    }
+
+    function isValidStockTx(data) {
+      return isValidBaseRecord(data) &&
+             data.keys().hasAll(['id', 'factoryId', 'itemId', 'txType', 'quantity', 'balanceAfter', 'createdBy', 'createdAt']) &&
+             data.keys().hasOnly(['id', 'factoryId', 'itemId', 'txType', 'quantity', 'balanceAfter', 'createdBy', 'createdAt']) &&
+             isValidId(data.itemId) &&
+             data.txType in ['OPENING', 'GRN', 'STOCK_IN', 'ISSUE', 'RETURN', 'TRANSFER', 'ADJUSTMENT'] &&
+             data.quantity is number &&
+             data.balanceAfter is number && data.balanceAfter >= 0;
+    }
+
+    function isValidEmployee(data) {
+      return isValidBaseRecord(data) &&
+             data.keys().hasAll(['id', 'factoryId', 'empCode', 'name', 'department', 'designation', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['id', 'factoryId', 'empCode', 'name', 'department', 'designation', 'grossSalary', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+             isValidStr(data.empCode, 40) &&
+             isValidStr(data.name, 120) &&
+             isValidStr(data.department, 80) &&
+             isValidStr(data.designation, 80) &&
+             data.status in ['Active', 'On Leave', 'Resigned'] &&
+             (!('grossSalary' in data) || (data.grossSalary is number && data.grossSalary >= 0));
+    }
+
+    // Trusted admins registry (read own only, no client writes)
+    match /admins/{uid} {
+      allow get: if isVerified() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    // Users & RBAC (prevent self role escalation)
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId) && isValidUserProfile(incoming()) &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time &&
+                       (isAdmin() || (incoming().role == 'Data Entry Operator' && incoming().status == 'active'));
+      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time &&
+                       (isAdmin() || (
+                         request.auth.uid == userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+                       ));
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Companies & Factories
+    match /companies/{companyId} {
+      allow get: if isVerified() && isValidId(companyId) && (isAdmin() || hasUserProfile());
+      allow list: if isAdmin() || hasUserProfile();
+      allow create, update: if isAdmin() && isValidId(companyId);
+      allow delete: if false;
+    }
+
+    match /factories/{factoryId} {
+      allow get: if isVerified() && isValidId(factoryId) && isSameFactory(factoryId);
+      allow list: if isVerified() && (isAdmin() || resource.data.id == userFactoryId());
+      allow create, update: if isAdmin() && isValidId(factoryId);
+      allow delete: if isAdmin() && isValidId(factoryId);
+    }
+
+    // Roles & Permissions
+    match /roles/{roleId} {
+      allow get: if isVerified() && isValidId(roleId) && hasUserProfile();
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(roleId);
+    }
+
+    match /permissions/{permissionId} {
+      allow get: if isVerified() && isValidId(permissionId) && hasUserProfile();
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(permissionId);
+    }
+
+    // Buyers
+    match /buyers/{buyerId} {
+      allow get: if isVerified() && isValidId(buyerId) && isSameFactory(existing().factoryId);
+      allow list: if isVerified() && (isAdmin() || resource.data.factoryId == userFactoryId());
+      allow create: if isVerified() && isValidId(buyerId) && isValidBuyer(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time &&
+                       isSameFactory(incoming().factoryId);
+      allow update: if isVerified() && isValidId(buyerId) && isValidBuyer(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time &&
+                       incoming().factoryId == existing().factoryId &&
+                       (isAdmin() || (
+                         isSameFactory(existing().factoryId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'contactPerson', 'email', 'phone', 'country', 'paymentTerms', 'currency', 'outstandingBalance', 'updatedAt'])
+                       ));
+      allow delete: if isAdmin() && isValidId(buyerId);
+    }
+
+    // Orders
+    match /orders/{orderId} {
+      allow get: if isVerified() && isValidId(orderId) && isSameFactory(existing().factoryId);
+      allow list: if isVerified() && (isAdmin() || resource.data.factoryId == userFactoryId());
+      allow create: if isVerified() && isValidId(orderId) && isValidOrder(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time &&
+                       isSameFactory(incoming().factoryId);
+      allow update: if isVerified() && isValidId(orderId) && isValidOrder(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().factoryId == existing().factoryId &&
+                       incoming().updatedAt == request.time &&
+                       (isAdmin() || (
+                         existing().status != 'Completed' && existing().status != 'Cancelled' &&
+                         isSameFactory(existing().factoryId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'quantity', 'unitPrice', 'totalValue', 'shipmentDate', 'poNumber', 'updatedAt'])
+                       ));
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // Inventory Items (prevent negative stock)
+    match /inventory_items/{itemId} {
+      allow get: if isVerified() && isValidId(itemId) && isSameFactory(existing().factoryId);
+      allow list: if isVerified() && (isAdmin() || resource.data.factoryId == userFactoryId());
+      allow create: if isVerified() && isValidId(itemId) && isValidInventoryItem(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time &&
+                       isStoreOrAbove() &&
+                       isSameFactory(incoming().factoryId);
+      allow update: if isVerified() && isValidId(itemId) && isValidInventoryItem(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().factoryId == existing().factoryId &&
+                       incoming().updatedAt == request.time &&
+                       isStoreOrAbove() &&
+                       isSameFactory(existing().factoryId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'unit', 'unitPrice', 'availableQty', 'reservedQty', 'reorderLevel', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(itemId);
+    }
+
+    // Immutable Stock Transactions Ledger
+    match /stock_transactions/{txId} {
+      allow get: if isVerified() && isValidId(txId) && isSameFactory(existing().factoryId);
+      allow list: if isVerified() && (isAdmin() || resource.data.factoryId == userFactoryId());
+      allow create: if isVerified() && isValidId(txId) && isValidStockTx(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       isStoreOrAbove() &&
+                       isSameFactory(incoming().factoryId);
+      allow update, delete: if false;
+    }
+
+    // Production Entries
+    match /production_entries/{entryId} {
+      allow get: if isVerified() && isValidId(entryId) && isSameFactory(existing().factoryId);
+      allow list: if isVerified() && (isAdmin() || resource.data.factoryId == userFactoryId());
+      allow create: if isVerified() && isValidId(entryId) && isValidProductionEntry(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time &&
+                       isProductionManagerOrAbove() &&
+                       isSameFactory(incoming().factoryId);
+      allow update: if isVerified() && isValidId(entryId) && isValidProductionEntry(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().factoryId == existing().factoryId &&
+                       incoming().updatedAt == request.time &&
+                       (isAdmin() || (
+                         isProductionManagerOrAbove() &&
+                         isSameFactory(existing().factoryId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['targetQty', 'actualQty', 'rejectQty', 'alterQty', 'reworkQty', 'goodQty', 'shift', 'updatedAt'])
+                       ));
+      allow delete: if isAdmin() && isValidId(entryId);
+    }
+
+    // Sensitive HR & Payroll (strictly restricted to HR / Owner / GM / Admin)
+    match /employees/{employeeId} {
+      allow get: if isVerified() && isValidId(employeeId) && isHROrAdmin() && isSameFactory(existing().factoryId);
+      allow list: if isVerified() && isHROrAdmin() && (isAdmin() || resource.data.factoryId == userFactoryId());
+      allow create: if isVerified() && isValidId(employeeId) && isValidEmployee(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time &&
+                       isHROrAdmin() && isSameFactory(incoming().factoryId);
+      allow update: if isVerified() && isValidId(employeeId) && isValidEmployee(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().factoryId == existing().factoryId &&
+                       incoming().updatedAt == request.time &&
+                       isHROrAdmin() && isSameFactory(existing().factoryId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'department', 'designation', 'grossSalary', 'status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(employeeId);
+    }
+
+    match /payroll/{payrollId} {
+      allow get: if isVerified() && isValidId(payrollId) && (
+        isHROrAdmin() || isAccountsOrAdmin() ||
+        existing().ownerUid == request.auth.uid
+      ) && isSameFactory(existing().factoryId);
+      allow list: if isVerified() && (
+        ((isHROrAdmin() || isAccountsOrAdmin()) && (isAdmin() || resource.data.factoryId == userFactoryId())) ||
+        resource.data.ownerUid == request.auth.uid
+      );
+      allow create: if isVerified() && isValidId(payrollId) && isHROrAdmin() &&
+                       isValidBaseRecord(incoming()) &&
+                       isSameFactory(incoming().factoryId) &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(payrollId) &&
+                       (isHROrAdmin() || isAccountsOrAdmin()) &&
+                       isValidBaseRecord(incoming()) &&
+                       isSameFactory(existing().factoryId) &&
+                       (isAdmin() || existing().locked != true) &&
+                       incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Protected Employee Bank Accounts (masked in UI for unauthorized roles; strictly isolated in DB)
+    match /employee_bank_accounts/{accountId} {
+      allow get: if isVerified() && isValidId(accountId) && (
+        isHROrAdmin() || isAccountsOrAdmin() ||
+        existing().ownerUid == request.auth.uid
+      ) && isSameFactory(existing().factoryId);
+      allow list: if isVerified() && (isHROrAdmin() || isAccountsOrAdmin()) &&
+                     (isAdmin() || resource.data.factoryId == userFactoryId());
+      allow create, update: if isVerified() && isValidId(accountId) &&
+                               (isHROrAdmin() || isAccountsOrAdmin()) &&
+                               isValidBaseRecord(incoming()) &&
+                               isSameFactory(incoming().factoryId) &&
+                               incoming().accountNumber is string &&
+                               incoming().accountNumber.size() >= 4 &&
+                               incoming().accountNumber.size() <= 40 &&
+                               incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(accountId);
+    }
+
+    // Bulk Bank Salary Batches (immutable once Reconciled)
+    match /bank_salary_batches/{batchId} {
+      allow get: if isVerified() && isValidId(batchId) && (isHROrAdmin() || isAccountsOrAdmin()) && isSameFactory(existing().factoryId);
+      allow list: if isVerified() && (isHROrAdmin() || isAccountsOrAdmin()) && (isAdmin() || resource.data.factoryId == userFactoryId());
+      allow create: if isVerified() && isValidId(batchId) && isAccountsOrAdmin() &&
+                       isValidBaseRecord(incoming()) &&
+                       isSameFactory(incoming().factoryId) &&
+                       incoming().totalAmount is number && incoming().totalAmount >= 0 &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(batchId) && isAccountsOrAdmin() &&
+                       isSameFactory(existing().factoryId) &&
+                       existing().status != 'Reconciled' &&
+                       incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Bank Payment Transactions (require verified bankTransactionId before status == 'Paid'; prevent deletion)
+    match /bank_payment_transactions/{txId} {
+      allow get: if isVerified() && isValidId(txId) && (isHROrAdmin() || isAccountsOrAdmin() || existing().ownerUid == request.auth.uid) && isSameFactory(existing().factoryId);
+      allow list: if isVerified() && (
+        ((isHROrAdmin() || isAccountsOrAdmin()) && (isAdmin() || resource.data.factoryId == userFactoryId())) ||
+        resource.data.ownerUid == request.auth.uid
+      );
+      allow create: if isVerified() && isValidId(txId) && isAccountsOrAdmin() &&
+                       isValidBaseRecord(incoming()) &&
+                       isSameFactory(incoming().factoryId) &&
+                       incoming().amount is number && incoming().amount > 0 &&
+                       incoming().idempotencyKey is string && incoming().idempotencyKey.size() >= 3 &&
+                       incoming().status != 'Paid' &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(txId) && isAccountsOrAdmin() &&
+                       isSameFactory(existing().factoryId) &&
+                       existing().status != 'Paid' &&
+                       (incoming().status != 'Paid' || (incoming().bankTransactionId is string && incoming().bankTransactionId.size() > 0)) &&
+                       incoming().idempotencyKey == existing().idempotencyKey &&
+                       incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Employee Self-Service Isolated Records (Loans & Leave Requests)
+    match /employee_loans/{loanId} {
+      allow get: if isVerified() && isValidId(loanId) && (isHROrAdmin() || isAccountsOrAdmin() || existing().ownerUid == request.auth.uid) && isSameFactory(existing().factoryId);
+      allow list: if isVerified() && (
+        ((isHROrAdmin() || isAccountsOrAdmin()) && (isAdmin() || resource.data.factoryId == userFactoryId())) ||
+        resource.data.ownerUid == request.auth.uid
+      );
+      allow create, update: if isVerified() && isValidId(loanId) && (isHROrAdmin() || isAccountsOrAdmin()) && isValidBaseRecord(incoming()) && isSameFactory(incoming().factoryId);
+      allow delete: if false;
+    }
+
+    match /leave_requests/{leaveId} {
+      allow get: if isVerified() && isValidId(leaveId) && (isHROrAdmin() || existing().ownerUid == request.auth.uid) && isSameFactory(existing().factoryId);
+      allow list: if isVerified() && (
+        (isHROrAdmin() && (isAdmin() || resource.data.factoryId == userFactoryId())) ||
+        resource.data.ownerUid == request.auth.uid
+      );
+      allow create: if isVerified() && isValidId(leaveId) && isValidBaseRecord(incoming()) && isSameFactory(incoming().factoryId) && incoming().createdBy == request.auth.uid;
+      allow update: if isVerified() && isValidId(leaveId) && isHROrAdmin() && isSameFactory(existing().factoryId);
+      allow delete: if isAdmin() && isValidId(leaveId);
+    }
+
+    // Sensitive Accounts & Double-Entry Journal (strictly restricted to Accounts / Owner / GM / Admin)
+    match /accounts/{accountId} {
+      allow get: if isVerified() && isValidId(accountId) && isAccountsOrAdmin() && isSameFactory(existing().factoryId);
+      allow list: if isVerified() && isAccountsOrAdmin() && (isAdmin() || resource.data.factoryId == userFactoryId());
+      allow create, update: if isVerified() && isValidId(accountId) && isAccountsOrAdmin() &&
+                               isValidBaseRecord(incoming()) && isSameFactory(incoming().factoryId);
+      allow delete: if isAdmin() && isValidId(accountId);
+    }
+
+    match /journal_entries/{entryId} {
+      allow get: if isVerified() && isValidId(entryId) && isAccountsOrAdmin() && isSameFactory(existing().factoryId);
+      allow list: if isVerified() && isAccountsOrAdmin() && (isAdmin() || resource.data.factoryId == userFactoryId());
+      allow create: if isVerified() && isValidId(entryId) && isValidJournalEntry(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time &&
+                       isAccountsOrAdmin() && isSameFactory(incoming().factoryId);
+      allow update: if isVerified() && isValidId(entryId) && isValidJournalEntry(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().factoryId == existing().factoryId &&
+                       incoming().updatedAt == request.time &&
+                       isAccountsOrAdmin() && isSameFactory(existing().factoryId) &&
+                       (isAdmin() || (
+                         existing().status != 'Reversed' &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                       ));
+      allow delete: if false;
+    }
+
+    // Factory-scoped operational collections (including extended modules)
+    match /{collection}/{docId} {
+      allow get: if collection in [
+        'suppliers', 'order_items', 'styles', 'samples', 'tna_tasks',
+        'fabric_bookings', 'costing_sheets', 'purchase_orders',
+        'material_issues', 'quality_inspections', 'attendance',
+        'shipments', 'invoices', 'payments', 'machines',
+        'maintenance', 'documents', 'notifications',
+        'bank_templates', 'notices', 'subcontract_factories',
+        'subcontract_work_orders', 'gate_vehicles', 'spare_parts',
+        'factory_assets', 'lc_records', 'factory_documents',
+        'approval_requests'
+      ] && isVerified() && isValidId(docId) && isSameFactory(existing().factoryId);
+      allow list: if collection in [
+        'suppliers', 'order_items', 'styles', 'samples', 'tna_tasks',
+        'fabric_bookings', 'costing_sheets', 'purchase_orders',
+        'material_issues', 'quality_inspections', 'attendance',
+        'shipments', 'invoices', 'payments', 'machines',
+        'maintenance', 'documents', 'notifications',
+        'bank_templates', 'notices', 'subcontract_factories',
+        'subcontract_work_orders', 'gate_vehicles', 'spare_parts',
+        'factory_assets', 'lc_records', 'factory_documents',
+        'approval_requests'
+      ] && isVerified() && (isAdmin() || resource.data.factoryId == userFactoryId());
+      allow create: if collection in [
+        'suppliers', 'order_items', 'styles', 'samples', 'tna_tasks',
+        'fabric_bookings', 'costing_sheets', 'purchase_orders',
+        'material_issues', 'quality_inspections', 'attendance',
+        'shipments', 'invoices', 'payments', 'machines',
+        'maintenance', 'documents', 'notifications',
+        'bank_templates', 'notices', 'subcontract_factories',
+        'subcontract_work_orders', 'gate_vehicles', 'spare_parts',
+        'factory_assets', 'lc_records', 'factory_documents',
+        'approval_requests'
+      ] && isVerified() && isValidId(docId) &&
+        isValidBaseRecord(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isSameFactory(incoming().factoryId);
+      allow update: if collection in [
+        'suppliers', 'order_items', 'styles', 'samples', 'tna_tasks',
+        'fabric_bookings', 'costing_sheets', 'purchase_orders',
+        'material_issues', 'quality_inspections', 'attendance',
+        'shipments', 'invoices', 'payments', 'machines',
+        'maintenance', 'documents', 'notifications',
+        'bank_templates', 'notices', 'subcontract_factories',
+        'subcontract_work_orders', 'gate_vehicles', 'spare_parts',
+        'factory_assets', 'lc_records', 'factory_documents',
+        'approval_requests'
+      ] && isVerified() && isValidId(docId) &&
+        isValidBaseRecord(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().factoryId == existing().factoryId &&
+        incoming().updatedAt == request.time &&
+        isSameFactory(existing().factoryId);
+      allow delete: if collection in [
+        'suppliers', 'order_items', 'styles', 'samples', 'tna_tasks',
+        'fabric_bookings', 'costing_sheets', 'purchase_orders',
+        'material_issues', 'quality_inspections', 'attendance',
+        'shipments', 'invoices', 'payments', 'machines',
+        'maintenance', 'documents', 'notifications',
+        'bank_templates', 'notices', 'subcontract_factories',
+        'subcontract_work_orders', 'gate_vehicles', 'spare_parts',
+        'factory_assets', 'lc_records', 'factory_documents',
+        'approval_requests'
+      ] && isAdmin() && isValidId(docId);
+    }
+
+    // Immutable Audit Logs
+    match /audit_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(logId) &&
+                       incoming().keys().hasAll(['id', 'factoryId', 'actorUid', 'action', 'entity', 'createdAt']) &&
+                       incoming().keys().hasOnly(['id', 'factoryId', 'actorUid', 'action', 'entity', 'createdAt']) &&
+                       incoming().actorUid == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       isValidStr(incoming().action, 120) &&
+                       isValidStr(incoming().entity, 80);
+      allow update, delete: if false;
+    }
+
+    // Connectivity health check document
+    match /test/connection {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

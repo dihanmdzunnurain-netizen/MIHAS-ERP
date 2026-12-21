@@ -1,0 +1,338 @@
+{
+  "entities": {
+    "Company": {
+      "title": "Company",
+      "description": "Root enterprise company configuration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "shortName": { "type": "string", "maxLength": 60 },
+        "address": { "type": "string", "maxLength": 300 },
+        "defaultCurrency": { "type": "string", "enum": ["BDT", "USD", "EUR", "GBP"] },
+        "timezone": { "type": "string", "maxLength": 60 },
+        "language": { "type": "string", "enum": ["en", "bn"] },
+        "exchangeRates": { "type": "object" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "defaultCurrency", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Factory": {
+      "title": "Factory",
+      "description": "Manufacturing unit belonging to a company",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "location": { "type": "string", "maxLength": 200 },
+        "capacityMonthly": { "type": "number" },
+        "linesCount": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "companyId", "name", "createdBy", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and assigned RBAC role",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "maxLength": 60 },
+        "factoryId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "factoryId", "status", "createdAt", "updatedAt"]
+    },
+    "Buyer": {
+      "title": "Buyer",
+      "description": "International or domestic apparel buyer",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "factoryId": { "type": "string", "maxLength": 128 },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "contactPerson": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 50 },
+        "country": { "type": "string", "maxLength": 80 },
+        "paymentTerms": { "type": "string", "maxLength": 120 },
+        "currency": { "type": "string", "enum": ["BDT", "USD", "EUR", "GBP"] },
+        "outstandingBalance": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "factoryId", "companyName", "contactPerson", "country", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Fabric, yarn, trims, and accessories supplier",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "factoryId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "contactPerson": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 50 },
+        "country": { "type": "string", "maxLength": 80 },
+        "outstandingBalance": { "type": "number" },
+        "rating": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "factoryId", "name", "category", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Buyer purchase order with color/size matrix and approvals",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "factoryId": { "type": "string", "maxLength": 128 },
+        "orderCode": { "type": "string", "maxLength": 60 },
+        "buyerId": { "type": "string", "maxLength": 128 },
+        "buyerName": { "type": "string", "maxLength": 160 },
+        "poNumber": { "type": "string", "maxLength": 80 },
+        "styleNumber": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 80 },
+        "quantity": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "currency": { "type": "string", "enum": ["BDT", "USD", "EUR", "GBP"] },
+        "totalValue": { "type": "number" },
+        "orderDate": { "type": "string", "maxLength": 30 },
+        "shipmentDate": { "type": "string", "maxLength": 30 },
+        "status": {
+          "type": "string",
+          "enum": ["Inquiry", "Sampling", "Costing", "Approved", "Confirmed", "Material Booking", "Cutting", "Sewing", "Washing", "Finishing", "Packing", "Inspection", "Shipped", "Completed", "Cancelled"]
+        },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "factoryId", "orderCode", "buyerId", "poNumber", "styleNumber", "category", "quantity", "unitPrice", "currency", "totalValue", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ProductionEntry": {
+      "title": "ProductionEntry",
+      "description": "Department-wise daily production log linked to an order",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "factoryId": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "department": { "type": "string", "enum": ["Cutting", "Sewing", "Washing", "Finishing", "Packing", "Quality"] },
+        "lineName": { "type": "string", "maxLength": 60 },
+        "shift": { "type": "string", "maxLength": 40 },
+        "date": { "type": "string", "maxLength": 30 },
+        "targetQty": { "type": "number" },
+        "actualQty": { "type": "number" },
+        "rejectQty": { "type": "number" },
+        "alterQty": { "type": "number" },
+        "reworkQty": { "type": "number" },
+        "goodQty": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "factoryId", "orderId", "department", "lineName", "date", "actualQty", "goodQty", "createdBy", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Fabric or accessories inventory item",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "factoryId": { "type": "string", "maxLength": 128 },
+        "itemType": { "type": "string", "enum": ["Fabric", "Accessories"] },
+        "category": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "maxLength": 160 },
+        "unit": { "type": "string", "maxLength": 30 },
+        "unitPrice": { "type": "number" },
+        "availableQty": { "type": "number" },
+        "reservedQty": { "type": "number" },
+        "reorderLevel": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "factoryId", "itemType", "category", "name", "unit", "availableQty", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StockTransaction": {
+      "title": "StockTransaction",
+      "description": "Immutable transaction-based stock ledger entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "factoryId": { "type": "string", "maxLength": 128 },
+        "itemId": { "type": "string", "maxLength": 128 },
+        "txType": { "type": "string", "enum": ["OPENING", "GRN", "STOCK_IN", "ISSUE", "RETURN", "TRANSFER", "ADJUSTMENT"] },
+        "quantity": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "factoryId", "itemId", "txType", "quantity", "balanceAfter", "createdBy", "createdAt"]
+    },
+    "CostingSheet": {
+      "title": "CostingSheet",
+      "description": "Automatic garment costing breakdown",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "factoryId": { "type": "string", "maxLength": 128 },
+        "styleNumber": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 80 },
+        "stage": { "type": "string", "enum": ["Estimated", "Revised", "Quotation", "Actual"] },
+        "fobPrice": { "type": "number" },
+        "totalCostPerPiece": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "factoryId", "styleNumber", "category", "stage", "fobPrice", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FabricBooking": {
+      "title": "FabricBooking",
+      "description": "Bulk fabric booking linked to CAD marker consumption",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "factoryId": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "fabricType": { "type": "string", "maxLength": 80 },
+        "bookingQty": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "factoryId", "orderId", "fabricType", "bookingQty", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Factory employee record (PII & salary protected)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "factoryId": { "type": "string", "maxLength": 128 },
+        "empCode": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 80 },
+        "designation": { "type": "string", "maxLength": 80 },
+        "grossSalary": { "type": "number" },
+        "status": { "type": "string", "enum": ["Active", "On Leave", "Resigned"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "factoryId", "empCode", "name", "department", "designation", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Balanced double-entry accounting journal voucher",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "factoryId": { "type": "string", "maxLength": 128 },
+        "voucherNo": { "type": "string", "maxLength": 60 },
+        "date": { "type": "string", "maxLength": 30 },
+        "totalDebit": { "type": "number" },
+        "totalCredit": { "type": "number" },
+        "status": { "type": "string", "enum": ["Draft", "Posted", "Reversed"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "factoryId", "voucherNo", "date", "totalDebit", "totalCredit", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "GenericRecord": {
+      "title": "GenericRecord",
+      "description": "Supporting ERP operational record (shipments, inspections, POs, maintenance, compliance, notifications)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "factoryId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "maxLength": 60 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "factoryId", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable system audit log entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "factoryId": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 120 },
+        "entity": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "factoryId", "actorUid", "action", "entity", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/companies/{companyId}": { "schema": "Company", "description": "Enterprise company configuration" },
+    "/factories/{factoryId}": { "schema": "Factory", "description": "Multi-factory manufacturing units" },
+    "/users/{userId}": { "schema": "UserProfile", "description": "Authenticated user profiles & roles" },
+    "/roles/{roleId}": { "schema": "GenericRecord", "description": "RBAC role definitions" },
+    "/permissions/{permissionId}": { "schema": "GenericRecord", "description": "RBAC granular permission rules" },
+    "/buyers/{buyerId}": { "schema": "Buyer", "description": "Garments buyers directory" },
+    "/suppliers/{supplierId}": { "schema": "Supplier", "description": "Fabric & trims suppliers" },
+    "/orders/{orderId}": { "schema": "Order", "description": "Buyer purchase orders" },
+    "/order_items/{itemId}": { "schema": "GenericRecord", "description": "Color/size matrix line items" },
+    "/styles/{styleId}": { "schema": "GenericRecord", "description": "Garment styles & tech packs" },
+    "/samples/{sampleId}": { "schema": "GenericRecord", "description": "Sample approval records" },
+    "/tna_tasks/{taskId}": { "schema": "GenericRecord", "description": "Time & Action calendar tasks" },
+    "/fabric_bookings/{bookingId}": { "schema": "FabricBooking", "description": "Bulk fabric bookings" },
+    "/costing_sheets/{sheetId}": { "schema": "CostingSheet", "description": "Automatic costing sheets" },
+    "/purchase_orders/{poId}": { "schema": "GenericRecord", "description": "Supplier purchase orders" },
+    "/inventory_items/{itemId}": { "schema": "InventoryItem", "description": "Fabric & accessories items" },
+    "/stock_transactions/{txId}": { "schema": "StockTransaction", "description": "Immutable stock ledger" },
+    "/material_issues/{issueId}": { "schema": "GenericRecord", "description": "Production material issues" },
+    "/production_entries/{entryId}": { "schema": "ProductionEntry", "description": "Daily department production entries" },
+    "/quality_inspections/{inspectionId}": { "schema": "GenericRecord", "description": "4-point & AQL quality inspections" },
+    "/employees/{employeeId}": { "schema": "Employee", "description": "Employee master records" },
+    "/attendance/{attendanceId}": { "schema": "GenericRecord", "description": "Daily attendance records" },
+    "/payroll/{payrollId}": { "schema": "GenericRecord", "description": "Monthly salary & payroll sheets" },
+    "/employee_bank_accounts/{accountId}": { "schema": "GenericRecord", "description": "Protected employee bank accounts" },
+    "/bank_templates/{templateId}": { "schema": "GenericRecord", "description": "Configurable bank upload templates" },
+    "/bank_salary_batches/{batchId}": { "schema": "GenericRecord", "description": "Approved bulk bank salary payment batches" },
+    "/bank_payment_transactions/{txId}": { "schema": "GenericRecord", "description": "Individual salary disbursement & confirmation records" },
+    "/employee_loans/{loanId}": { "schema": "GenericRecord", "description": "Employee loans & salary advances" },
+    "/leave_requests/{leaveId}": { "schema": "GenericRecord", "description": "Employee leave requests" },
+    "/notices/{noticeId}": { "schema": "GenericRecord", "description": "Factory HR & payroll notice board" },
+    "/subcontract_factories/{subId}": { "schema": "GenericRecord", "description": "Approved subcontract partner factories" },
+    "/subcontract_work_orders/{woId}": { "schema": "GenericRecord", "description": "Subcontract work orders & material tracking" },
+    "/gate_vehicles/{gateId}": { "schema": "GenericRecord", "description": "Vehicle entry & exit gate register" },
+    "/spare_parts/{partId}": { "schema": "GenericRecord", "description": "Machine spare parts stock" },
+    "/factory_assets/{assetId}": { "schema": "GenericRecord", "description": "Fixed factory assets & depreciation schedules" },
+    "/lc_records/{lcId}": { "schema": "GenericRecord", "description": "Export LC & Back-to-Back LC commercial banking tracker" },
+    "/factory_documents/{docId}": { "schema": "GenericRecord", "description": "Controlled factory document management vault" },
+    "/approval_requests/{reqId}": { "schema": "GenericRecord", "description": "Internal multi-role approval queue" },
+    "/shipments/{shipmentId}": { "schema": "GenericRecord", "description": "Shipments & packing lists" },
+    "/invoices/{invoiceId}": { "schema": "GenericRecord", "description": "Commercial & proforma invoices" },
+    "/payments/{paymentId}": { "schema": "GenericRecord", "description": "Buyer & supplier payments" },
+    "/accounts/{accountId}": { "schema": "GenericRecord", "description": "Chart of accounts" },
+    "/journal_entries/{entryId}": { "schema": "JournalEntry", "description": "Double-entry journal entries" },
+    "/machines/{machineId}": { "schema": "GenericRecord", "description": "Factory machine registry" },
+    "/maintenance/{maintenanceId}": { "schema": "GenericRecord", "description": "Maintenance schedules & breakdowns" },
+    "/documents/{documentId}": { "schema": "GenericRecord", "description": "Compliance licenses & certificates" },
+    "/notifications/{notificationId}": { "schema": "GenericRecord", "description": "In-app notifications" },
+    "/audit_logs/{logId}": { "schema": "AuditLog", "description": "Immutable audit trail" }
+  }
+}
